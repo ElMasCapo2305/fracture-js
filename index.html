@@ -686,8 +686,7 @@ function dibujar3D() {
   idBuf.fill(-1);
 
   const mitad = h >> 1;
-  d.fill(COLOR_TECHO, 0, mitad * w);
-  d.fill(COLOR_SUELO, mitad * w);
+  dibujarFondo(d, w, h, mitad);
 
   const dirX = Math.cos(jugador.angulo);
   const dirY = Math.sin(jugador.angulo);
