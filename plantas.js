@@ -721,4 +721,7 @@ irA = (function (base) {
     aplicarNivel(obj);
   } else {
     plantas = nivelAPlantas(nivelAObjetoBase());
-    plantaActua
+    plantaActual = 0;
+    ascensores = [];
+  }
+})();
