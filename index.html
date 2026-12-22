@@ -748,9 +748,9 @@ function dibujar3D() {
     if (id < 0) continue;
     const dist = zBuf[x];
     const altura = distProy / dist;
-    const inicio = (h - altura) / 2;
+    const inicio = h / 2 - (alturaPared - 0.5) * altura;
     const y0 = Math.max(0, Math.round(inicio));
-    const y1 = Math.min(h, Math.round(inicio + altura));
+    const y1 = Math.min(h, Math.round(inicio + altura * alturaPared));
 
     const brillo = Math.max(0.25, 1 - dist / 10) * segs[id * 6 + 5];
     const nivel = Math.min(NIVELES - 1, ((1 - brillo) * (NIVELES - 1) / 0.85 + 0.5) | 0);
