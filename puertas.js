@@ -675,4 +675,240 @@ function abrirMenuCondiciones(id) {
   if (!p) return;
   const items = p.cond.map(x => ({ nombre: etiquetaCond(x).slice(0, 12), mini: miniTexto(cortoCond(x.tipo)) }));
   const n = items.length;
-  for (const t of TIPOS_COND) items.push({ nombre: "+ " + t.nombre, mini: miniTexto("+"
+  for (const t of TIPOS_COND) items.push({ nombre: "+ " + t.nombre, mini: miniTexto("+" + t.corto) });
+  items.push({ nombre: "Volver", mini: miniTexto("<") });
+  abrirSelector("Condiciones (toca una para quitarla)", items, -1, i => {
+    if (i < n) {
+      editarPuerta(id, q => q.cond.splice(i, 1));
+      abrirMenuCondiciones(id);
+    } else if (i < n + TIPOS_COND.length) {
+      pedirCondicion(id, TIPOS_COND[i - n].id);
+    } else {
+      abrirMenuPuerta(id);
+    }
+  });
+}
+
+function abrirMenuPuerta(id) {
+  const p = puertas.find(x => x.id === id);
+  if (!p) return;
+  const tipo = TIPOS_PUERTA.find(t => t.id === p.tipo);
+  const items = [
+    { nombre: "Tipo", mini: miniTexto(tipo.corto) },
+    { nombre: "Textura", mini: miniaturaTextura(biblioteca[indiceTextura(p.tex)]) },
+    { nombre: p.eje === "h" ? "Eje: horiz." : "Eje: vert.", mini: miniTexto(p.eje === "h" ? "H" : "V") },
+    { nombre: "Condiciones", mini: miniTexto(String(p.cond.length)) },
+    { nombre: p.auto ? "Auto: Sí" : "Auto: No", mini: miniTexto(p.auto ? "A" : "-") },
+    { nombre: "Borrar", mini: miniTexto("x") }
+  ];
+  abrirSelector("Puerta " + p.id, items, -1, i => {
+    if (i === 0) {
+      abrirMenuTipoPuerta(valor => {
+        editarPuerta(id, q => { q.tipo = valor; });
+        abrirMenuPuerta(id);
+      }, p.tipo);
+    } else if (i === 1) {
+      abrirMenuTexPuerta(valor => {
+        editarPuerta(id, q => { q.tex = valor; });
+        abrirMenuPuerta(id);
+      });
+    } else if (i === 2) {
+      editarPuerta(id, q => { q.eje = q.eje === "h" ? "v" : "h"; });
+      abrirMenuPuerta(id);
+    } else if (i === 3) {
+      abrirMenuCondiciones(id);
+    } else if (i === 4) {
+      editarPuerta(id, q => { q.auto = !q.auto; });
+      abrirMenuPuerta(id);
+    } else {
+      guardarHistorial();
+      puertas = puertas.filter(x => x.id !== id);
+      cambioHecho();
+      avisar("Puerta borrada");
+    }
+  });
+}
+
+function abrirMenuPruebas() {
+  guardarPlantaActiva();
+  const vistas = new Map();
+  for (const pl of plantas) {
+    for (const d of ((pl.ext && pl.ext.puertas) || [])) {
+      for (const x of d.cond) vistas.set(claveCond(x), x);
+    }
+  }
+  const conds = Array.from(vistas.values());
+  if (conds.length === 0) {
+    avisar("Ninguna puerta tiene condiciones");
+    return;
+  }
+  const items = conds.map(x => ({ nombre: etiquetaCond(x).slice(0, 12), mini: miniTexto(condCumple(x) ? "SI" : "NO") }));
+  items.push({ nombre: "Reiniciar", mini: miniTexto("0") });
+  items.push({ nombre: "Cerrar", mini: miniTexto("x") });
+  abrirSelector("Condiciones de prueba", items, -1, i => {
+    if (i < conds.length) {
+      const k = claveCond(conds[i]);
+      if (estadoJuego.flags.has(k)) estadoJuego.flags.delete(k);
+      else estadoJuego.flags.add(k);
+      abrirMenuPruebas();
+    } else if (i === conds.length) {
+      estadoJuego.flags.clear();
+      abrirMenuPruebas();
+    }
+  });
+}
+
+function tocarPuerta(x, y) {
+  const m = aMundo(x, y);
+  const fila = Math.floor(m[1]);
+  const col = Math.floor(m[0]);
+  const existente = puertas.find(p => p.fila === fila && p.col === col);
+  if (existente) {
+    abrirMenuPuerta(existente.id);
+    return;
+  }
+  if (fila < 0 || col < 0 || fila >= mapa.length || col >= mapa[0].length || mapa[fila][col] > 0) return;
+  guardarHistorial();
+  puertas.push(nuevaPuertaObj({
+    id: nuevoIdPuerta(),
+    fila: fila,
+    col: col,
+    eje: puertaEje,
+    tipo: puertaTipo,
+    tex: puertaTex,
+    auto: puertaAuto,
+    cond: []
+  }));
+  cambioHecho();
+  avisar("Puerta colocada · tócala para editarla");
+}
+
+empezarHerramienta = (function (base) {
+  return function (x, y) {
+    if (herramienta !== "puerta") {
+      base(x, y);
+      return;
+    }
+    toque = { x: x, y: y, movido: false };
+  };
+})(empezarHerramienta);
+
+moverHerramienta = (function (base) {
+  return function (x, y) {
+    if (herramienta !== "puerta") {
+      base(x, y);
+      return;
+    }
+    if (toque && !toque.movido && Math.hypot(x - toque.x, y - toque.y) > 8) toque.movido = true;
+  };
+})(moverHerramienta);
+
+terminarHerramienta = (function (base) {
+  return function (x, y) {
+    if (herramienta !== "puerta") {
+      base(x, y);
+      return;
+    }
+    if (!toque) return;
+    if (!toque.movido) tocarPuerta(x, y);
+    toque = null;
+  };
+})(terminarHerramienta);
+
+borrarEn = (function (base) {
+  return function (wx, wy) {
+    const fila = Math.floor(wy);
+    const col = Math.floor(wx);
+    const p = puertas.find(e => e.fila === fila && e.col === col);
+    if (p) {
+      guardarHistorial();
+      puertas = puertas.filter(e => e !== p);
+      cambioHecho();
+      avisar("Puerta borrada");
+      return;
+    }
+    base(wx, wy);
+  };
+})(borrarEn);
+
+edBotonEn = (function (base) {
+  return function (x, y) {
+    if (herramienta === "puerta" && !selector && !panelAbierto) {
+      const r = rectsPuerta();
+      if (dentro(x, y, r.tipo)) return "pu:tipo";
+      if (dentro(x, y, r.eje)) return "pu:eje";
+      if (dentro(x, y, r.tex)) return "pu:tex";
+      if (dentro(x, y, r.auto)) return "pu:auto";
+      if (dentro(x, y, r.pruebas)) return "pu:pruebas";
+    }
+    return base(x, y);
+  };
+})(edBotonEn);
+
+ejecutarBoton = (function (base) {
+  return function (id) {
+    if (id.startsWith("pu:")) {
+      const k = id.slice(3);
+      if (k === "tipo") {
+        abrirMenuTipoPuerta(valor => { puertaTipo = valor; }, puertaTipo);
+      } else if (k === "eje") {
+        puertaEje = puertaEje === "h" ? "v" : "h";
+      } else if (k === "tex") {
+        abrirMenuTexPuerta(valor => { puertaTex = valor; });
+      } else if (k === "auto") {
+        puertaAuto = !puertaAuto;
+      } else if (k === "pruebas") {
+        abrirMenuPruebas();
+      }
+      return;
+    }
+    base(id);
+    if (id === "b:puerta") avisar(AYUDA_PUERTA);
+  };
+})(ejecutarBoton);
+
+dibujarPantallaVacia = (function (base) {
+  return function () {
+    if (estado !== "editor") {
+      base();
+      return;
+    }
+    const abierto = selector;
+    selector = null;
+    base();
+    if (herramienta === "puerta" && !panelAbierto) dibujarOpcionesPuerta();
+    selector = abierto;
+    if (selector) dibujarSelector();
+  };
+})(dibujarPantallaVacia);
+
+// Las puertas se ven en el mapa del editor como una raya con su tipo
+reconstruirCapa = (function (base) {
+  return function () {
+    base();
+    if (puertas.length === 0) return;
+    const t = capa.getContext("2d");
+    for (const p of puertas) {
+      const g = extremos(p);
+      t.strokeStyle = p.cond.length ? "#ffb74d" : "#4dd0e1";
+      t.lineWidth = Math.max(3, capaPx * 0.18);
+      t.beginPath();
+      t.moveTo(g.x1 * capaPx, g.y1 * capaPx);
+      t.lineTo(g.x2 * capaPx, g.y2 * capaPx);
+      t.stroke();
+      t.fillStyle = "#ffffff";
+      t.font = Math.max(8, capaPx * 0.4) + "px sans-serif";
+      t.textAlign = "center";
+      t.textBaseline = "middle";
+      const tipo = TIPOS_PUERTA.find(e => e.id === p.tipo);
+      const ce = centroPuerta(p);
+      t.fillText(tipo.corto, ce[0] * capaPx, ce[1] * capaPx - capaPx * 0.28);
+    }
+  };
+})(reconstruirCapa);
+
+// Cargar de nuevo el nivel activo, ahora con sus puertas
+(function () {
+  const obj = nivelActual ? leerNivel(nivelActual) : null;
+  if (obj) aplicarNivel(obj);
+})();
